@@ -4,7 +4,6 @@ const testArea = document.querySelector("#test-area");
 const originText = document.querySelector("#origin-text p");
 const resetButton = document.querySelector("#reset");
 const theTimer = document.querySelector(".timer");
-
 const wpmDisplay = document.querySelector("#wpm");
 const errorDisplay = document.querySelector("#errors");
 const statusDisplay = document.querySelector("#status");
@@ -35,18 +34,18 @@ let testFinished = false;
 
 let errorCount = 0;
 let previousText = "";
+let selectionBeforeInput = null;
 
 
-// Retrieve saved high scores from localStorage.
+// Retrieve saved scores and display the initial paragraph.
 let highScores = loadHighScores();
 
-
-// Display the initial paragraph and saved scores.
 originText.textContent = paragraphs[currentParagraph];
+
 displayHighScores();
 
 
-// Add leading zero to numbers 9 or below.
+// Add a leading zero to numbers 9 or below.
 function leadingZero(time) {
     if (time < 10) {
         time = "0" + time;
@@ -56,7 +55,7 @@ function leadingZero(time) {
 }
 
 
-// Converts milliseconds into minutes, seconds, and hundredths.
+// Convert milliseconds into minutes, seconds, and hundredths.
 function formatTime(milliseconds) {
     let minutes = Math.floor(milliseconds / 60000);
     let seconds = Math.floor((milliseconds % 60000) / 1000);
@@ -68,10 +67,8 @@ function formatTime(milliseconds) {
 }
 
 
-// Run a standard minute/second/hundredths timer.
+// Update the timer using the actual elapsed time.
 function runTimer() {
-
-    // Calculate the actual amount of time that has passed.
     elapsedTime = performance.now() - startTime;
 
     theTimer.textContent = formatTime(elapsedTime);
@@ -80,10 +77,8 @@ function runTimer() {
 }
 
 
-// Start the timer.
+// Start only one timer per session.
 function start() {
-
-    // Prevent multiple intervals from running at the same time.
     if (!timerRunning && !testFinished && testArea.value.length > 0) {
         timerRunning = true;
         startTime = performance.now();
@@ -93,7 +88,7 @@ function start() {
 }
 
 
-// Match the text entered with the provided text on the page.
+// Match the text entered with the original paragraph.
 function spellCheck() {
     let userText = testArea.value;
     let originalText = originText.textContent;
@@ -101,24 +96,22 @@ function spellCheck() {
     let originalSubstring =
         originalText.substring(0, userText.length);
 
-
     /*
         PRESENTATION TOPIC 10: SANITIZATION
 
         trimEnd() removes whitespace from the end of a string.
 
-        It is used here when checking if the typing test is complete,
-        so accidental spaces at the end do not prevent completion.
+        It is used for the completion check so accidental trailing
+        spaces do not prevent completion.
 
-        It does not remove spaces between words or change capitalization.
+        Leading and internal spaces and letter case must still match.
 
-        The original input is still used for the live substring
-        comparison while the user is typing.
+        Live validation uses the unmodified input.
     */
     let sanitizedText = userText.trimEnd();
 
 
-    // Green border when the test is successfully completed.
+    // Green border when the test is completed.
     if (sanitizedText === originalText) {
         testArea.value = sanitizedText;
 
@@ -128,19 +121,19 @@ function spellCheck() {
         statusDisplay.textContent = "Test completed successfully!";
     }
 
-    // Grey border when the text area is empty.
+    // Grey border when the textarea is empty.
     else if (userText.length === 0) {
         testWrapper.style.borderColor = "grey";
         statusDisplay.textContent = "Start typing to begin the test.";
     }
 
-    // Blue border when the current input is correct.
+    // Blue border when the current text is correct.
     else if (userText === originalSubstring) {
         testWrapper.style.borderColor = "#65CCF3";
         statusDisplay.textContent = "Keep going!";
     }
 
-    // Red border when the current input contains a mistake.
+    // Orange border when the current text contains a mistake.
     else {
         testWrapper.style.borderColor = "#E95D0F";
         statusDisplay.textContent = "Mistake detected. Check your typing!";
@@ -154,75 +147,97 @@ function updateWPM() {
     let totalCharacters = testArea.value.length;
 
     if (totalSeconds > 0) {
-
-        // Standard WPM formula.
         let wpm = (totalCharacters / 5) / (totalSeconds / 60);
 
         wpmDisplay.textContent = Math.round(wpm);
-
     } else {
         wpmDisplay.textContent = 0;
     }
 }
 
 
-// Count newly entered incorrect characters.
-function trackErrors() {
+// Remember the selection before an edit, paste, or replacement.
+function rememberSelection() {
+    selectionBeforeInput = {
+        start: testArea.selectionStart,
+        end: testArea.selectionEnd
+    };
+}
+
+
+// Count only newly entered incorrect characters.
+function trackErrors(event) {
     let currentText = testArea.value;
     let originalText = originText.textContent;
+    let oldText = previousText;
+    let oldSelection = selectionBeforeInput;
 
-    // Ignore extra trailing whitespace on a completed test.
-    if (currentText.trimEnd() === originalText) {
-        previousText = currentText;
+    previousText = currentText;
+    selectionBeforeInput = null;
+
+
+    // Correct input or a completed paragraph adds no errors.
+    if (
+        currentText === originalText.substring(0, currentText.length) ||
+        currentText.trimEnd() === originalText
+    ) {
         return;
     }
 
-    // Find where the new input differs from the previous input.
-    let startIndex = 0;
 
-    while (
-        startIndex < previousText.length &&
-        startIndex < currentText.length &&
-        previousText[startIndex] === currentText[startIndex]
+    // Deletion and undo/redo do not count as newly typed mistakes.
+    if (
+        event.inputType &&
+        (event.inputType.startsWith("delete") ||
+         event.inputType.startsWith("history"))
     ) {
-        startIndex++;
+        return;
     }
 
-    // Find any unchanged characters at the end of the input.
-    let previousEnd = previousText.length;
-    let currentEnd = currentText.length;
 
-    while (
-        previousEnd > startIndex &&
-        currentEnd > startIndex &&
-        previousText[previousEnd - 1] === currentText[currentEnd - 1]
-    ) {
-        previousEnd--;
-        currentEnd--;
+    // Find how many characters were inserted by this input event.
+    let insertedLength;
+
+    if (typeof event.data === "string") {
+        insertedLength = event.data.length;
+    } else if (oldSelection !== null) {
+        let replacedLength = oldSelection.end - oldSelection.start;
+
+        insertedLength =
+            currentText.length - oldText.length + replacedLength;
+    } else {
+        insertedLength = currentText.length - oldText.length;
     }
 
-    // Check only newly entered or replaced characters.
-    for (let i = startIndex; i < currentEnd; i++) {
+
+    // Do not count errors if no characters were inserted.
+    if (insertedLength <= 0) {
+        return;
+    }
+
+
+    // Find the location of the newly inserted text.
+    let endIndex = testArea.selectionStart;
+    let startIndex = Math.max(0, endIndex - insertedLength);
+
+
+    // Compare newly inserted characters with the original text.
+    for (let i = startIndex; i < endIndex; i++) {
         if (currentText[i] !== originalText[i]) {
             errorCount++;
         }
     }
 
-    previousText = currentText;
-
     errorDisplay.textContent = errorCount;
 }
 
 
-// Stop the timer when the test is completed.
+// Stop the timer and save the result once.
 function finishTest() {
-
-    // Prevent the same test from being saved more than once.
     if (testFinished) {
         return;
     }
 
-    // Update the final time before stopping the interval.
     elapsedTime = Math.max(10, performance.now() - startTime);
 
     clearInterval(timerInterval);
@@ -245,10 +260,17 @@ function finishTest() {
 // Retrieve high scores saved in the browser.
 function loadHighScores() {
     try {
-        let savedScores = localStorage.getItem("typingHighScores");
+        let savedScores =
+            JSON.parse(localStorage.getItem("typingHighScores"));
 
-        if (savedScores !== null) {
-            return JSON.parse(savedScores);
+        if (Array.isArray(savedScores)) {
+            return savedScores.filter(function(score) {
+                return typeof score === "number" &&
+                       Number.isFinite(score) &&
+                       score >= 0;
+            }).sort(function(a, b) {
+                return a - b;
+            }).slice(0, 3);
         }
 
     } catch (error) {
@@ -259,10 +281,8 @@ function loadHighScores() {
 }
 
 
-// Save the current completion time.
+// Save only the three fastest completion times.
 function saveHighScore() {
-
-    // Add the completed time to the high-score array.
     highScores.push(elapsedTime);
 
     // Sort numerically from fastest to slowest.
@@ -289,8 +309,6 @@ function saveHighScore() {
 
 // Display saved high scores as list items.
 function displayHighScores() {
-
-    // Clear the previous list before updating it.
     scoreList.textContent = "";
 
     if (highScores.length === 0) {
@@ -301,7 +319,6 @@ function displayHighScores() {
         scoreList.appendChild(listItem);
 
     } else {
-
         for (let i = 0; i < highScores.length; i++) {
             let listItem = document.createElement("li");
 
@@ -330,29 +347,29 @@ function selectRandomParagraph() {
 }
 
 
-// Reset everything for a new typing session.
+// Reset the session while preserving saved scores.
 function reset() {
 
-    // Stop the current timer.
+    // Stop and reset the timer.
     clearInterval(timerInterval);
 
-    // Reset the timer and session variables.
     timerInterval = null;
     startTime = 0;
     elapsedTime = 0;
     timerRunning = false;
     testFinished = false;
 
-    // Reset the error tracking variables.
+    // Reset error tracking.
     errorCount = 0;
     previousText = "";
+    selectionBeforeInput = null;
 
-    // Reset the displayed information.
+    // Reset the displayed statistics.
     theTimer.textContent = "00:00:00";
     wpmDisplay.textContent = "0";
     errorDisplay.textContent = "0";
 
-    // Clear and unlock the text area.
+    // Clear and unlock the textarea.
     testArea.value = "";
     testArea.readOnly = false;
 
@@ -360,10 +377,8 @@ function reset() {
     testWrapper.style.borderColor = "grey";
     statusDisplay.textContent = "Start typing to begin the test.";
 
-    // Display a new paragraph.
+    // Display a new paragraph and focus the textarea.
     selectRandomParagraph();
-
-    // Allow the user to begin typing immediately.
     testArea.focus();
 }
 
@@ -371,30 +386,33 @@ function reset() {
 /*
     PRESENTATION TOPIC 8: EVENT LISTENER STRATEGY
 
-    The input event is used instead of keydown or keyup because
-    it runs whenever the value of the textarea changes.
+    The input event runs after the textarea value changes through
+    user input.
 
     keydown occurs when a key is pressed.
     keyup occurs when a key is released.
 
-    The input event allows the program to check the updated text
-    immediately after typing, deleting, or pasting characters.
+    input responds to typing, deleting, and pasting. It does not
+    fire for keys like Shift when they do not change the
+    textarea's value.
 
-    It also prevents unrelated keys, such as Shift, from starting
-    the timer when they do not change the textarea's value.
+    beforeinput only remembers the selection for error tracking.
+    input remains the main event that starts the timer and
+    validates the text.
 */
-function handleInput() {
+function handleInput(event) {
     if (testFinished) {
         return;
     }
 
     start();
-    trackErrors();
+    trackErrors(event);
     spellCheck();
 }
 
 
-// Event listeners for text input and the reset button.
+// Event listeners for the textarea and reset button.
+testArea.addEventListener("beforeinput", rememberSelection);
 testArea.addEventListener("input", handleInput);
 
 resetButton.addEventListener("click", reset);

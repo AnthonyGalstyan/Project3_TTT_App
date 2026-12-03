@@ -6,10 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Timed Typing Test App</title>
 
-    <!-- Defer execution until the HTML has been parsed -->
     <script src="script.js" defer></script>
 
-    <link rel="stylesheet" href="//fonts.googleapis.com/css?family=Source+Sans+Pro:400,400i,700,700i,900,900i" type="text/css" media="all">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,400i,700,700i,900,900i" type="text/css" media="all">
     <link rel="stylesheet" href="style.css">
 </head>
 
@@ -26,22 +25,26 @@
                 and stops when you match the text. Accidental trailing spaces
                 are ignored. Good luck!
             </p>
-        </article><!-- .intro -->
+        </article>
 
         <section class="test-area">
             <div id="origin-text">
                 <p>The text to test.</p>
-            </div><!-- #origin-text -->
+            </div>
 
             <div class="test-wrapper">
+                <!-- Prevent browser spelling and capitalization assistance. -->
                 <textarea
                     id="test-area"
                     name="textarea"
                     rows="6"
                     placeholder="The clock starts when you start typing."
                     aria-label="Typing test input"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
                 ></textarea>
-            </div><!-- .test-wrapper -->
+            </div>
 
             <div class="meta">
                 <section id="clock">
@@ -49,9 +52,8 @@
                 </section>
 
                 <button id="reset">Start over</button>
-            </div><!-- .meta -->
+            </div>
 
-            <!-- Live performance statistics -->
             <div class="performance">
                 <div class="stat">
                     <h3>Words Per Minute</h3>
@@ -59,23 +61,23 @@
                 </div>
 
                 <div class="stat">
-                    <h3>Errors</h3>
+                    <h3>Total Errors</h3>
                     <p id="errors">0</p>
                 </div>
             </div>
 
-            <!-- Displays the current test status -->
+            <p class="error-note">
+                Errors are counted for the entire attempt, even after corrections.
+            </p>
+
             <p id="status">Start typing to begin the test.</p>
 
-            <!-- Displays the three fastest completion times -->
             <section class="high-scores">
                 <h2>Top Three Fastest Scores</h2>
                 <ol id="score-list"></ol>
             </section>
-
-        </section><!-- .test-area -->
+        </section>
     </main>
-
 </body>
 
 </html>
